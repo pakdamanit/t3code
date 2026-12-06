@@ -1,3 +1,5 @@
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import { msg, plural, part } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
@@ -5,6 +7,7 @@ import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
@@ -52,6 +55,46 @@ export function ShelfHeader(props: {
         color={snoozed ? theme.iconMuted : theme.muted}
       />
     </Pressable>
+  );
+}
+
+/** Labels a run of thread rows from one project when the list is grouped by project. */
+export function ProjectGroupHeader(props: {
+  readonly environmentId: EnvironmentId;
+  readonly project: EnvironmentProject | null;
+  readonly count: number;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const title = props.project?.title ?? m(msg("Unknown project"));
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        marginTop: 14,
+        marginBottom: 2,
+        paddingLeft: 20,
+        paddingRight: 20,
+      }}
+    >
+      <ProjectFavicon
+        environmentId={props.environmentId}
+        projectTitle={title}
+        workspaceRoot={props.project?.workspaceRoot ?? null}
+        faviconPath={props.project?.faviconPath ?? null}
+        projectIcon={props.project?.projectIcon ?? null}
+        size={16}
+      />
+      <Text fontSize={13} fontWeight="bold" color={theme.secondary} numberOfLines={1}>
+        {title}
+      </Text>
+      <Text fontSize={13} color={theme.tertiary}>
+        {String(props.count)}
+      </Text>
+      <View layout={{ flex: 1, height: 1 }} style={{ background: theme.border }} />
+    </View>
   );
 }
 

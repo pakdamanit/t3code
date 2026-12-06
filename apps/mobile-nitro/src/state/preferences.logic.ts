@@ -271,6 +271,10 @@ const Preferences = Schema.Struct({
   threadListWorkingShelfExpanded: Schema.Boolean,
   threadListSnoozedShelfExpanded: Schema.Boolean,
   threadListSettledShelfExpanded: Schema.Boolean,
+  /** Home thread rows show one line each (icon, title, status). */
+  threadListCompact: Schema.Boolean,
+  /** Home thread rows are grouped under project headers. */
+  threadListGroupByProject: Schema.Boolean,
   /** Accounts that chose "Don't show this again" on the post-sign-in T3 Connect sheet. */
   connectOnboardingOptOutAccounts: Schema.Array(Schema.String),
   /** The chosen question kind filter on the Workflows Needs-you tab. */
@@ -318,6 +322,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   threadListWorkingShelfExpanded: false,
   threadListSnoozedShelfExpanded: false,
   threadListSettledShelfExpanded: false,
+  threadListCompact: false,
+  threadListGroupByProject: false,
   connectOnboardingOptOutAccounts: [],
   workflowQuestionKind: null,
   hostPressureDismissals: [],
@@ -460,6 +466,16 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Schema.Boolean,
       record.threadListSettledShelfExpanded,
       DEFAULT_PREFERENCES.threadListSettledShelfExpanded,
+    ),
+    threadListCompact: fieldOr(
+      Schema.Boolean,
+      record.threadListCompact,
+      DEFAULT_PREFERENCES.threadListCompact,
+    ),
+    threadListGroupByProject: fieldOr(
+      Schema.Boolean,
+      record.threadListGroupByProject,
+      DEFAULT_PREFERENCES.threadListGroupByProject,
     ),
     connectOnboardingOptOutAccounts: fieldOr(
       Schema.Array(Schema.String),

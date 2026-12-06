@@ -101,6 +101,8 @@ describe("decodePreferences", () => {
       threadListWorkingShelfExpanded: true,
       threadListSnoozedShelfExpanded: true,
       threadListSettledShelfExpanded: false,
+      threadListCompact: true,
+      threadListGroupByProject: true,
       connectOnboardingOptOutAccounts: ["user_1"],
       workflowQuestionKind: "approval",
       hostPressureDismissals: [

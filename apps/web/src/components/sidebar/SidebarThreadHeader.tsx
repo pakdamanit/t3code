@@ -1,5 +1,13 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  HistoryIcon,
+  SearchIcon,
+  SlidersHorizontalIcon,
+  SquarePenIcon,
+  XIcon,
+} from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -12,7 +20,16 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } from "../ui/menu";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuTrigger,
+  MenuPopup,
+  MenuItem,
+  MenuItemLabel,
+  MenuSeparator,
+} from "../ui/menu";
+import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
@@ -51,6 +68,7 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
+  const navigate = useNavigate();
   const history = useSearchQueryHistoryStore();
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
@@ -128,6 +146,13 @@ export function SidebarThreadHeader({
       </div>
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
+        <SidebarViewMenu />
+        <SidebarHeaderIconButton
+          label={gt`Archived threads`}
+          onClick={() => void navigate({ to: "/settings/archived" })}
+        >
+          <ArchiveIcon />
+        </SidebarHeaderIconButton>
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={
@@ -151,6 +176,53 @@ export function SidebarThreadHeader({
         </SidebarHeaderIconButton>
       </div>
     </div>
+  );
+}
+
+function SidebarViewMenu() {
+  const gt = useGT();
+  const groupByProject = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const compactRows = useClientSettings((settings) => settings.sidebarCompactRows);
+  return (
+    <Menu>
+      <SharedTooltipTrigger
+        render={
+          <MenuTrigger
+            render={
+              <SidebarMenuButton
+                size="icon"
+                type="button"
+                aria-label={gt`Sidebar view options`}
+                className="relative size-7 shrink-0"
+              />
+            }
+          />
+        }
+        label={gt`View options`}
+      >
+        <SlidersHorizontalIcon />
+      </SharedTooltipTrigger>
+      <MenuPopup align="end">
+        <MenuCheckboxItem
+          indicatorPlacement="end"
+          checked={groupByProject}
+          onCheckedChange={(checked) =>
+            void updateClientSettings({ boringSidebarEnabled: Boolean(checked) })
+          }
+        >
+          {gt`Group by project`}
+        </MenuCheckboxItem>
+        <MenuCheckboxItem
+          indicatorPlacement="end"
+          checked={compactRows}
+          onCheckedChange={(checked) =>
+            void updateClientSettings({ sidebarCompactRows: Boolean(checked) })
+          }
+        >
+          {gt`Compact rows`}
+        </MenuCheckboxItem>
+      </MenuPopup>
+    </Menu>
   );
 }
 

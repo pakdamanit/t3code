@@ -196,6 +196,8 @@ export interface ThreadRowContext {
   readonly searchMatch: EnvironmentThreadSearchMatch | undefined;
   readonly searchQuery: string;
   readonly rowLayout: SidebarRowLayout;
+  /** Card rows collapse to one line: icon, title and status. */
+  readonly compact: boolean;
   readonly selected: boolean;
 }
 
@@ -727,7 +729,52 @@ function ThreadListRowView(props: ThreadRowData) {
       </Pressable>
     ) : undefined;
   const body =
-    variant === "card" && usesCustomLayout ? (
+    variant === "card" && context.compact ? (
+      <View layout={SLIM_CONTAINER_LAYOUT}>
+        {project === null ? null : (
+          <ProjectFavicon
+            environmentId={thread.environmentId}
+            projectTitle={projectTitle}
+            workspaceRoot={project.workspaceRoot}
+            faviconPath={project.faviconPath}
+            projectIcon={project.projectIcon}
+            size={PROJECT_ICON_SIZE}
+            opacity={recedeOpacity}
+          />
+        )}
+        <View layout={FLEX_ONE_LAYOUT}>
+          <Text
+            fontSize={16}
+            lineHeight={TITLE_LINE_HEIGHT}
+            fontWeight={recede ? "regular" : "medium"}
+            color={theme.foreground}
+            numberOfLines={1}
+            style={recede || regenerating ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
+          >
+            {thread.title}
+          </Text>
+          {context.searchMatch === undefined ? null : (
+            <SearchMatchExcerpt
+              match={context.searchMatch}
+              query={context.searchQuery}
+              fontSize={13}
+              style={recedeStyle}
+            />
+          )}
+        </View>
+        {item.hasQueuedMessages ? (
+          <Icon name="tray.and.arrow.up" size={12} color={theme.muted} opacity={recedeOpacity} />
+        ) : null}
+        {item.item.pinned ? (
+          <Icon name="pin" size={11} color={theme.muted} opacity={recedeOpacity} />
+        ) : null}
+        {customStatusNode ?? (
+          <Text fontSize={14} color={theme.tertiary}>
+            {item.timeLabel}
+          </Text>
+        )}
+      </View>
+    ) : variant === "card" && usesCustomLayout ? (
       <View layout={CARD_CONTAINER_LAYOUT}>
         <ThreadRowLines
           layout={context.rowLayout}

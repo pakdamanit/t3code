@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
 import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
@@ -100,7 +103,13 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands.ts";
 import { PendingTaskRow } from "./PendingTaskRow.tsx";
-import { HomeEmptyState, ListEmptyCard, ShelfHeader, ShowMoreRow } from "./ThreadListParts.tsx";
+import {
+  HomeEmptyState,
+  ListEmptyCard,
+  ProjectGroupHeader,
+  ShelfHeader,
+  ShowMoreRow,
+} from "./ThreadListParts.tsx";
 import {
   ThreadListRow,
   threadRowsEqual,
@@ -130,6 +139,11 @@ type Rows = {
     readonly onToggle: () => void;
   };
   showMore: { readonly hiddenCount: number; readonly onPress: () => void };
+  projectHeader: {
+    readonly environmentId: EnvironmentId;
+    readonly project: EnvironmentProject | null;
+    readonly count: number;
+  };
   empty: { readonly title: string; readonly detail: string };
 };
 
@@ -159,6 +173,13 @@ const renderers: ListRenderers<Rows> = {
       onToggle={item.data.onToggle}
     />
   ),
+  projectHeader: ({ item }) => (
+    <ProjectGroupHeader
+      environmentId={item.data.environmentId}
+      project={item.data.project}
+      count={item.data.count}
+    />
+  ),
   showMore: ({ item }) => (
     <ShowMoreRow hiddenCount={item.data.hiddenCount} onPress={item.data.onPress} />
   ),
@@ -180,6 +201,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
   shelf: (left, right) =>
     left.data.count === right.data.count && left.data.expanded === right.data.expanded,
   showMore: (left, right) => left.data.hiddenCount === right.data.hiddenCount,
+  projectHeader: (left, right) =>
+    left.data.project === right.data.project && left.data.count === right.data.count,
   empty: (left, right) =>
     left.data.title === right.data.title && left.data.detail === right.data.detail,
 };
@@ -195,6 +218,54 @@ function sameListItem<Key extends keyof Rows & string>(
     previous.height === next.height &&
     rowContent[next.type]?.(previous, next) === true
   );
+}
+
+type ProjectHeaderEntry = {
+  readonly type: "project-header";
+  readonly key: string;
+  readonly environmentId: EnvironmentId;
+  readonly projectKey: string;
+  readonly count: number;
+};
+
+/** Groups each run of thread rows by project, first-seen order, keeping shelves in place. */
+function groupThreadRunsByProject<Entry extends { readonly type: string }>(
+  entries: ReadonlyArray<Entry>,
+): Array<Entry | ProjectHeaderEntry> {
+  const out: Array<Entry | ProjectHeaderEntry> = [];
+  let run: ThreadListV2ThreadListItem[] = [];
+  let runIndex = 0;
+  const flush = () => {
+    const groups = new Map<string, ThreadListV2ThreadListItem[]>();
+    for (const entry of run) {
+      const { environmentId, projectId } = entry.item.thread;
+      const projectKey = `${environmentId}:${projectId}`;
+      const group = groups.get(projectKey);
+      if (group) group.push(entry);
+      else groups.set(projectKey, [entry]);
+    }
+    for (const [projectKey, group] of groups) {
+      out.push({
+        type: "project-header",
+        key: `project-header:${runIndex}:${projectKey}`,
+        environmentId: group[0]!.item.thread.environmentId,
+        projectKey,
+        count: group.length,
+      });
+      for (const entry of group) out.push(entry as unknown as Entry);
+    }
+    run = [];
+    runIndex += 1;
+  };
+  for (const entry of entries) {
+    if (entry.type === "v2-thread") run.push(entry as unknown as ThreadListV2ThreadListItem);
+    else {
+      flush();
+      out.push(entry);
+    }
+  }
+  flush();
+  return out;
 }
 
 const NO_MATCHES: ReadonlyMap<string, EnvironmentThreadSearchMatch> = new Map();
@@ -598,6 +669,12 @@ function ChatsContent() {
       ),
     [preferences.threadRowLayout],
   );
+  const compactRows = preferences.threadListCompact;
+  const groupByProject = preferences.threadListGroupByProject;
+  const displayItems = useMemo(
+    () => (groupByProject && query === "" ? groupThreadRunsByProject(items) : items),
+    [groupByProject, query, items],
+  );
   const contextFor = useCallback(
     (item: ThreadListV2ThreadListItem): ThreadRowContext => {
       const { thread, pinned } = item.item;
@@ -631,6 +708,7 @@ function ChatsContent() {
           : undefined,
         searchQuery: rowSearchQuery,
         rowLayout: threadRowLayout,
+        compact: compactRows,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
       };
     },
@@ -650,6 +728,7 @@ function ChatsContent() {
       searchMatches,
       rowSearchQuery,
       threadRowLayout,
+      compactRows,
       selectedThreadKey,
     ],
   );
@@ -743,8 +822,18 @@ function ChatsContent() {
         : [];
     const listRows: ListItem<Rows>[] = [];
     let includesThread = false;
-    for (const entry of items) {
-      if (entry.type === "v2-thread") {
+    for (const entry of displayItems) {
+      if (entry.type === "project-header") {
+        listRows.push({
+          type: "projectHeader",
+          key: entry.key,
+          data: {
+            environmentId: entry.environmentId,
+            project: projectByKey.get(entry.projectKey) ?? null,
+            count: entry.count,
+          },
+        });
+      } else if (entry.type === "v2-thread") {
         includesThread = true;
         listRows.push({
           type: entry.item.variant === "slim" ? "threadSlim" : "thread",
@@ -824,7 +913,8 @@ function ChatsContent() {
     environmentCount,
     chipsKey,
     chipGroups,
-    items,
+    displayItems,
+    projectByKey,
     contextFor,
     labelByEnvironmentId,
     machineByEnvironmentId,
@@ -848,7 +938,7 @@ function ChatsContent() {
   useHardwareKeyboardCommand(THREAD_JUMP_KEYBINDING_COMMANDS, (command) => {
     let index = threadJumpIndex(command);
     if (index < 0) return false;
-    for (const entry of items) {
+    for (const entry of displayItems) {
       if (entry.type !== "v2-thread") continue;
       if (index-- === 0) {
         openAppLink({
@@ -895,6 +985,35 @@ function ChatsContent() {
         {...(Platform.OS === "android" && environmentCount > 0
           ? { filters: filterMenu(chipGroups) }
           : {})}
+        actions={{
+          items: [{ id: "archive", title: m(msg("Archive")), systemImage: "archivebox" }],
+          onSelect: (id) => {
+            if (id === "archive") openAppLink({ kind: "settings", screen: { name: "Archive" } });
+          },
+        }}
+        menu={{
+          title: m(msg({ context: "menu of thread list display options" })`View`),
+          items: [
+            {
+              id: "compact-rows",
+              title: m(msg("Compact rows")),
+              icon: "arrow.down.right.and.arrow.up.left",
+              selected: compactRows,
+              onPress: () =>
+                void savePreferences({ threadListCompact: !readPreferences().threadListCompact }),
+            },
+            {
+              id: "group-by-project",
+              title: m(msg("Group by project")),
+              icon: "folder.fill",
+              selected: groupByProject,
+              onPress: () =>
+                void savePreferences({
+                  threadListGroupByProject: !readPreferences().threadListGroupByProject,
+                }),
+            },
+          ],
+        }}
         railCompose
       />
       {hasAnyThreads ? (
