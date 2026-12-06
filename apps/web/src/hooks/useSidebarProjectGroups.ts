@@ -18,7 +18,10 @@ export function useSidebarProjectGroups() {
   const threads = useQuietThreadShells();
   const delegatedUnderParent = useDelegatedUnderParent();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
-  const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
+  const savedSortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
+  // Grouped sidebars keep folders in place; only threads inside a folder move with activity.
+  const grouped = useClientSettings((s) => s.boringSidebarEnabled);
+  const sortOrder = grouped && savedSortOrder === "updated_at" ? "manual" : savedSortOrder;
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const environments = useEnvironmentIdentities();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
