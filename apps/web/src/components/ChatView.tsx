@@ -68,6 +68,7 @@ import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./cha
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { HeaderUsageGauge } from "./chat/HeaderUsageGauge";
+import { AgentBrowsingIndicator, agentIsBrowsing } from "./chat/AgentBrowsingIndicator";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -3763,8 +3764,11 @@ export default function ChatView(props: ChatViewProps) {
     keybindings,
     "rightPanel.toggleMaximized",
   );
+  const showAgentBrowsing =
+    routeThreadDetailRef !== null && agentIsBrowsing(isWorking, serverVisibleTurnItems ?? []);
   const panelToggleControls = (
     <>
+      {showAgentBrowsing ? <AgentBrowsingIndicator threadRef={routeThreadDetailRef} /> : null}
       <HeaderUsageGauge
         environmentId={environmentId}
         pressed={threadPanelOpen && threadPanelView === "usage"}
