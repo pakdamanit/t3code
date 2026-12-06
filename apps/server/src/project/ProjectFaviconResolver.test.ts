@@ -273,5 +273,49 @@ it.layer(layerTest)("ProjectFaviconResolverLive", (it) => {
         expect(resolved).toBeNull();
       }),
     );
+
+    it.effect("skips an empty placeholder favicon", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "public/favicon.ico", "");
+        yield* writeTextFile(cwd, "public/logo.svg", "<svg>logo</svg>");
+
+        const resolved = yield* resolver.resolvePath(cwd);
+
+        expect(resolved).toBe((yield* Path.Path).join(cwd, "public", "logo.svg"));
+      }),
+    );
+
+    it.effect("finds an icon nested in a sub-app, preferring favicons and shallow paths", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "docs/logo.png", "png");
+        yield* writeTextFile(cwd, "cms/public/favicon.svg.bak", "<svg>old</svg>");
+        yield* writeTextFile(cwd, "web/frontend/public/icons/favicon.svg", "<svg>deep</svg>");
+        yield* writeTextFile(cwd, "cms/public/favicon.svg", "<svg>cms</svg>");
+        yield* writeTextFile(cwd, "node_modules/pkg/favicon.svg", "<svg>dep</svg>");
+
+        const resolved = yield* resolver.resolvePath(cwd);
+
+        expect(resolved).toBe((yield* Path.Path).join(cwd, "cms", "public", "favicon.svg"));
+      }),
+    );
+
+    it.effect("does not take icons from dependency or build folders", () =>
+      Effect.gen(function* () {
+        const resolver = yield* ProjectFaviconResolver.ProjectFaviconResolver;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(cwd, "node_modules/pkg/favicon.svg", "<svg>dep</svg>");
+        yield* writeTextFile(cwd, "dist/favicon.svg", "<svg>built</svg>");
+        yield* writeTextFile(cwd, "app/dist-demo/favicon.svg", "<svg>built</svg>");
+        yield* writeTextFile(cwd, ".cache/favicon.svg", "<svg>hidden</svg>");
+
+        const resolved = yield* resolver.resolvePath(cwd);
+
+        expect(resolved).toBeNull();
+      }),
+    );
   });
 });

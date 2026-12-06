@@ -67,6 +67,7 @@ import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
+import { HeaderUsageGauge } from "./chat/HeaderUsageGauge";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -2232,6 +2233,9 @@ export default function ChatView(props: ChatViewProps) {
     setTerminalUiLaunchContext,
     setThreadError,
   });
+  const openTerminalStable = useStableCallback(() => {
+    if (!terminalUiState.terminalOpen) toggleTerminalVisibilityStable();
+  });
   const {
     saveProjectScript: saveProjectScriptStable,
     updateProjectScript: updateProjectScriptStable,
@@ -2276,6 +2280,11 @@ export default function ChatView(props: ChatViewProps) {
       threadPanelPresentation,
     ),
   );
+  const [threadPanelView, setThreadPanelView] = useState<"details" | "usage">("details");
+  // Every way the card closes (shortcut, outside click) brings it back on its details next time.
+  if (!threadPanelOpen && threadPanelView !== "details" && threadPanelPresentation === "inline") {
+    setThreadPanelView("details");
+  }
   const supportsThreadPullRequests = serverConfig !== null;
   const visiblePullRequests = visibleThreadPullRequests(
     (activeThreadShell ?? activeThread)?.pullRequests ?? [],
@@ -3725,11 +3734,20 @@ export default function ChatView(props: ChatViewProps) {
       }}
     />
   ) : null;
+  // Pressing the toggle of the view already shown closes the card; the other one switches it.
+  const showThreadPanelView = (view: "details" | "usage") => {
+    if (threadPanelOpen && threadPanelView !== view) {
+      setThreadPanelView(view);
+      return;
+    }
+    setThreadPanelView(view);
+    toggleThreadPanelStable();
+  };
   const panelToggleControlProps = {
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
-    threadPanelOpen,
+    threadPanelOpen: threadPanelOpen && threadPanelView === "details",
     threadPanelPresentation,
     threadPanelPopoverHandle,
     threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
@@ -3737,7 +3755,8 @@ export default function ChatView(props: ChatViewProps) {
     rightPanelOpen,
     rightPanelShortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
     onToggleTerminal: toggleTerminalVisibilityStable,
-    onToggleThreadPanel: toggleThreadPanelStable,
+    onToggleThreadPanel: () => showThreadPanelView("details"),
+    onThreadPanelTriggerClick: () => setThreadPanelView("details"),
     onToggleRightPanel: toggleRightPanelStable,
   } satisfies PanelLayoutControlsProps;
   const rightPanelMaximizeShortcutLabel = shortcutLabelForCommand(
@@ -3745,10 +3764,27 @@ export default function ChatView(props: ChatViewProps) {
     "rightPanel.toggleMaximized",
   );
   const panelToggleControls = (
-    <PanelLayoutControls
-      {...panelToggleControlProps}
-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
-    />
+    <>
+      <HeaderUsageGauge
+        environmentId={environmentId}
+        pressed={threadPanelOpen && threadPanelView === "usage"}
+        presentation={threadPanelPresentation}
+        popoverHandle={threadPanelPopoverHandle}
+        onPress={() =>
+          threadPanelPresentation === "popover"
+            ? setThreadPanelView("usage")
+            : showThreadPanelView("usage")
+        }
+        providerInstanceId={activeProviderInstanceId}
+        model={activeUsageModel}
+        providers={providerStatuses}
+        sources={serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES}
+      />
+      <PanelLayoutControls
+        {...panelToggleControlProps}
+        showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+      />
+    </>
   );
   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
   const panelLayoutControls = (
@@ -3842,6 +3878,7 @@ export default function ChatView(props: ChatViewProps) {
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
               onNewThreadInProject={handleNewThreadInActiveProjectStable}
+              onOpenTerminal={openTerminalStable}
               {...(activeDraftLogicalProjectKey
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
@@ -4457,7 +4494,13 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
+                  compact={
+                    manualCompactionProviderAvailable
+                      ? { disabled: compactDisabled, onCompact: onComposerCompactContextStable }
+                      : undefined
+                  }
                   taskList={detailsTaskList}
+                  view={threadPanelView}
                 />
 
                 <PullRequestThreadDialogHost

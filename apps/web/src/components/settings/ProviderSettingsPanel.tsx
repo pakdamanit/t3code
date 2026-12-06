@@ -1,4 +1,5 @@
 import { SettingsGroup } from "./SettingsGroup";
+import { NetworkProxySection } from "./NetworkProxySettings";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
   AuthSettingsWriteScope,
@@ -339,6 +340,7 @@ export function ProviderSettingsPanel(target: ProviderSettingsTarget) {
         key={`${target.environmentId ?? ""}:${target.instanceId ?? ""}`}
         {...target}
       />
+      {target.instanceId ? null : <NetworkProxySection />}
     </SettingsPageContainer>
   );
 }

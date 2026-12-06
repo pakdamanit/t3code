@@ -16,26 +16,34 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
+import { refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import { msg, useGT, useLocale, useMessages } from "gt-react";
+import { FoldVerticalIcon, RefreshCwIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
+import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   nextPoolReset,
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  type UsageTone,
+  usageTone,
 } from "./ThreadDetailsUsage.logic";
 
 const PACE_LABEL: Record<LimitPace, string> = {
@@ -52,13 +60,6 @@ export interface ThreadDetailsUsageInput {
   readonly contextWindow: ContextWindowSnapshot | null;
 }
 
-export type UsageTone = "error" | "warning" | null;
-
-function limitTone(left: number): UsageTone {
-  if (left <= 10) return "error";
-  if (left <= 20) return "warning";
-  return null;
-}
 
 /** The selected provider's limit windows. Each row reads as room left and opens the usage page. */
 export function ThreadDetailsUsage({
@@ -67,20 +68,51 @@ export function ThreadDetailsUsage({
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
+  showHeading = false,
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+  readonly environmentId: EnvironmentId;
+  readonly showHeading?: boolean;
+}) {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
+  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+    reportFailure: false,
+  });
+  const [refreshing, setRefreshing] = useState(false);
   if (!resolved && quotas.length === 0) return null;
+  const refresh = () => {
+    setRefreshing(true);
+    void refreshUsageLimits(environmentId, () =>
+      refreshProviders({ environmentId, input: { limitsOnly: true } }),
+    ).finally(() => setRefreshing(false));
+  };
 
   return (
     <ThreadDetailsSection
       headingId="thread-details-usage-heading"
       title={gt`Usage limits`}
-      showHeading={false}
+      showHeading={showHeading}
       data-thread-details-compact-rows
+      actions={
+        <SharedTooltipTrigger
+          render={
+            <ThreadDetailsControl
+              size="icon-xs"
+              variant="ghost"
+              part="icon"
+              aria-label={gt`Refresh usage limits`}
+              disabled={refreshing}
+              onClick={refresh}
+            >
+              <RefreshCwIcon className={cn("size-3.5", refreshing && "animate-spin")} />
+            </ThreadDetailsControl>
+          }
+          label={gt`Refresh usage limits`}
+        />
+      }
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         {resolved?.kind === "pool" ? (
@@ -180,7 +212,16 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  showHeading = false,
+  compact,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly showHeading?: boolean;
+  /** Present only when the thread's provider can compact on request. */
+  readonly compact?: { readonly disabled: boolean; readonly onCompact: () => void } | undefined;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -199,8 +240,20 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
       title={gt`Context window`}
-      showHeading={false}
+      showHeading={showHeading}
       data-thread-details-compact-rows
+      actions={
+        compact ? (
+          <ThreadDetailsControl
+            part="meta"
+            disabled={compact.disabled}
+            onClick={compact.onCompact}
+          >
+            <FoldVerticalIcon className="size-3.5" />
+            {gt({ context: "compact the conversation context" })`Compact`}
+          </ThreadDetailsControl>
+        ) : null
+      }
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
@@ -269,7 +322,7 @@ function LimitRow({
     <UsageRow
       label={window.label}
       fill={left}
-      tone={limitTone(left)}
+      tone={usageTone(left, pace)}
       tick={timeLeft}
       value={`${left}%`}
       ariaValue={gt`${{ left }}% left`}
@@ -321,7 +374,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
     <UsageRow
       label={window.label}
       fill={left}
-      tone={limitTone(left)}
+      tone={usageTone(left, window.pace)}
       tick={window.paceRemainingPercent}
       value={`${left}%`}
       ariaValue={gt`${{ left }}% left`}

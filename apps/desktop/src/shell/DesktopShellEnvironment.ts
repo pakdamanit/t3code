@@ -100,6 +100,18 @@ export class DesktopShellEnvironment extends Context.Service<
   }
 >()("@t3tools/desktop/shell/DesktopShellEnvironment") {}
 
+// Provider CLIs and git reach the network through these; a Dock launch never sees them otherwise.
+const PROXY_ENV_NAMES = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+  "no_proxy",
+] as const;
+
 const LOGIN_SHELL_ENV_NAMES = [
   "PATH",
   "ANDROID_HOME",
@@ -123,6 +135,7 @@ const LOGIN_SHELL_ENV_NAMES = [
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
+  ...PROXY_ENV_NAMES,
   "T3CODE_TELEMETRY_ENABLED",
   "DO_NOT_TRACK",
   "T3CODE_FEATURE_FLAGS",
@@ -614,6 +627,7 @@ const installPosixEnvironment = Effect.fn("desktop.shellEnvironment.installPosix
       "SSL_CERT_FILE",
       "SSL_CERT_DIR",
       "NODE_EXTRA_CA_CERTS",
+      ...PROXY_ENV_NAMES,
       "JAVA_HOME",
       "PNPM_HOME",
       // Source-control CLIs read their login and defaults from these.
@@ -730,6 +744,7 @@ const CACHED_ENV_NAMES = [
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
+  ...PROXY_ENV_NAMES,
   "T3CODE_TELEMETRY_ENABLED",
   "DO_NOT_TRACK",
   // The server reads its flags once at start, before discovery can finish.

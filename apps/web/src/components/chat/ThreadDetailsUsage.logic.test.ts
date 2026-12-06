@@ -8,7 +8,12 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { poolSources, resolveThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
+import {
+  headlineLimit,
+  poolSources,
+  resolveThreadDetailsLimits,
+  usageTone,
+} from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
 const checkedAt = "2026-10-30T11:59:00.000Z";
@@ -123,5 +128,50 @@ describe("resolveThreadDetailsLimits", () => {
       kind: "pool",
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
+  });
+});
+
+describe("headlineLimit", () => {
+  it("shows the session window with its pace", () => {
+    const limits = limitsAt(70);
+    const weekly = {
+      ...limits.windows[0]!,
+      id: "seven_day",
+      kind: "weekly" as const,
+      label: "Weekly",
+      usedPercent: 95,
+    };
+    expect(
+      headlineLimit(
+        { kind: "instance", limits: { ...limits, windows: [weekly, ...limits.windows] } },
+        now,
+      ),
+    ).toEqual({ label: "Session", left: 30, pace: "on" });
+  });
+
+  it("falls back to the window with least room left", () => {
+    const base = limitsAt(0).windows[0]!;
+    const windows = [
+      { ...base, id: "a", kind: "weekly" as const, label: "Weekly", usedPercent: 40 },
+      { ...base, id: "b", kind: "monthly" as const, label: "Monthly", usedPercent: 80 },
+    ];
+    expect(headlineLimit({ kind: "instance", limits: { checkedAt, windows } }, now)?.label).toBe(
+      "Monthly",
+    );
+  });
+
+  it("shows nothing for an account without limits", () => {
+    expect(headlineLimit({ kind: "instance", limits: unsupported }, now)).toBeNull();
+    expect(headlineLimit(null, now)).toBeNull();
+  });
+});
+
+describe("usageTone", () => {
+  it("warns when room is low or usage runs ahead of the window", () => {
+    expect(usageTone(8, "under")).toBe("error");
+    expect(usageTone(25, "under")).toBe("warning");
+    expect(usageTone(70, "ahead")).toBe("warning");
+    expect(usageTone(70, "on")).toBeNull();
+    expect(usageTone(70, null)).toBeNull();
   });
 });

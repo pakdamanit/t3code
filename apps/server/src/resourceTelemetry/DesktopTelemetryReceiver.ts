@@ -17,6 +17,8 @@ import {
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { applyShellEnvironment } from "@t3tools/shared/shell";
+
+import { withoutPinnedProxyVariables } from "../networkProxy.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -241,7 +243,7 @@ export function makeApplyDesktopShellEnvironmentSnapshot(
         return false;
       });
     }
-    applyShellEnvironment(environment, message.environment, platform);
+    applyShellEnvironment(environment, withoutPinnedProxyVariables(message.environment), platform);
     if (message.environment.NODE_EXTRA_CA_CERTS !== undefined) {
       yield* Effect.gen(function* () {
         const certificates = baseCertificates;

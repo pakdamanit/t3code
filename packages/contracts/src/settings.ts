@@ -1190,6 +1190,22 @@ export const ResponseStreamingMode = Schema.Literals(["turn", "paragraph"]);
 export type ResponseStreamingMode = typeof ResponseStreamingMode.Type;
 
 /** `on-request`: agents report only when the user asks. `auto`: they also report on their own. */
+/** `system` keeps the proxy the server started with (or the OS proxy); `custom` uses the fields; `off` clears it. */
+export const NetworkProxyMode = Schema.Literals(["system", "custom", "off"]);
+export type NetworkProxyMode = typeof NetworkProxyMode.Type;
+export const DEFAULT_NETWORK_PROXY_NO_PROXY = "localhost,127.0.0.1,::1";
+export const NetworkProxySettings = Schema.Struct({
+  mode: NetworkProxyMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("system" as const))),
+  httpProxy: TrimmedString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  httpsProxy: TrimmedString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  /** Sets ALL_PROXY, which curl-based tools read for a SOCKS proxy. */
+  socksProxy: TrimmedString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  noProxy: TrimmedString.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_NETWORK_PROXY_NO_PROXY)),
+  ),
+});
+export type NetworkProxySettings = typeof NetworkProxySettings.Type;
+
 export const AgentFeedbackMode = Schema.Literals(["off", "on-request", "auto"]);
 export type AgentFeedbackMode = typeof AgentFeedbackMode.Type;
 
@@ -1463,6 +1479,10 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Holds an OS sleep inhibitor while any run is active; closing a laptop lid still sleeps it. */
   keepAwakeWhileAgentsWork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** Proxy for provider CLIs and other tools the server starts; read once at server start. */
+  networkProxy: NetworkProxySettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(NetworkProxySettings)({}))),
+  ),
   /** New T3 Connect device keys wait for approval from someone already trusted here. */
   requireConnectDeviceApproval: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -1951,6 +1971,15 @@ export const ServerSettingsPatch = Schema.Struct({
   enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
+  networkProxy: Schema.optionalKey(
+    Schema.Struct({
+      mode: Schema.optionalKey(NetworkProxyMode),
+      httpProxy: Schema.optionalKey(TrimmedString),
+      httpsProxy: Schema.optionalKey(TrimmedString),
+      socksProxy: Schema.optionalKey(TrimmedString),
+      noProxy: Schema.optionalKey(TrimmedString),
+    }),
+  ),
   requireConnectDeviceApproval: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enablePreviewTunnel: Schema.optionalKey(Schema.Boolean),

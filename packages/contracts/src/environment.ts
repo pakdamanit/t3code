@@ -118,6 +118,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   projectWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   settledWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   worktreesDirectory: Schema.optionalKey(Schema.Boolean),
+  /** Honors the networkProxy setting. */
+  networkProxy: Schema.optionalKey(Schema.Boolean),
   /** Sent by macOS servers, which honor the fastWorktreeCheckout setting. */
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   threadAutoSettlementScope: Schema.optionalKey(Schema.Boolean),
@@ -238,6 +240,22 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
+/** The proxy agents got at server start; `shell` and `system` say where `system` mode found it. */
+export const ActiveNetworkProxy = Schema.Struct({
+  applied: Schema.Struct({
+    mode: Schema.Literals(["system", "custom", "off"]),
+    httpProxy: Schema.String,
+    httpsProxy: Schema.String,
+    socksProxy: Schema.String,
+    noProxy: Schema.String,
+  }),
+  source: Schema.Literals(["shell", "system", "settings", "none"]),
+  httpProxy: Schema.optionalKey(Schema.String),
+  httpsProxy: Schema.optionalKey(Schema.String),
+  socksProxy: Schema.optionalKey(Schema.String),
+});
+export type ActiveNetworkProxy = typeof ActiveNetworkProxy.Type;
+
 export const ExecutionEnvironmentDescriptor = Schema.Struct({
   environmentId: EnvironmentId,
   label: TrimmedNonEmptyString,
@@ -247,6 +265,7 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
   /** Highest migration this server's database holds; absent on older servers. */
   databaseMigration: Schema.optionalKey(Schema.Int),
   capabilities: ExecutionEnvironmentCapabilities,
+  activeNetworkProxy: Schema.optionalKey(ActiveNetworkProxy),
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 

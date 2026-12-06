@@ -617,6 +617,34 @@ describe("DesktopShellEnvironment", () => {
     }),
   );
 
+  it.effect("hydrates missing proxy variables from the login shell", () =>
+    Effect.gen(function* () {
+      const env: NodeJS.ProcessEnv = {
+        SHELL: "/bin/zsh",
+        PATH: "/usr/bin",
+        NO_PROXY: "launcher.local",
+      };
+
+      yield* runShellEnvironment({
+        env,
+        platform: "darwin",
+        handler: () =>
+          envOutput({
+            PATH: "/usr/bin",
+            HTTPS_PROXY: "http://127.0.0.1:7777",
+            https_proxy: "http://127.0.0.1:7777",
+            ALL_PROXY: "socks5h://127.0.0.1:1077",
+            NO_PROXY: "localhost,127.0.0.1",
+          }),
+      });
+
+      assert.equal(env.HTTPS_PROXY, "http://127.0.0.1:7777");
+      assert.equal(env.https_proxy, "http://127.0.0.1:7777");
+      assert.equal(env.ALL_PROXY, "socks5h://127.0.0.1:1077");
+      assert.equal(env.NO_PROXY, "launcher.local");
+    }),
+  );
+
   it.effect("retries the user's shell when only the fallback shell answered", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { SHELL: "/usr/bin/fish", PATH: "/usr/bin" };

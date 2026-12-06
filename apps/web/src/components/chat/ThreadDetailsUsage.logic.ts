@@ -12,7 +12,10 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  type LimitPace,
   type LimitPoolWindow,
+  paceOf,
+  remainingPercent,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
@@ -117,4 +120,50 @@ export function poolSources(window: LimitPoolWindow) {
   );
   const signedIn = window.members.some(({ account }) => account.environments.length > 0);
   return { hubs: [...new Set(hubs)], signedIn };
+}
+
+export interface HeadlineLimit {
+  readonly label: string;
+  readonly left: number;
+  readonly pace: LimitPace | null;
+}
+
+/** The one window a compact gauge shows: the session window, else the one with least room left. */
+export function headlineLimit(
+  limits: ThreadDetailsLimits | null,
+  now: number,
+): HeadlineLimit | null {
+  if (limits === null) return null;
+  const rows: Array<HeadlineLimit & { readonly session: boolean }> =
+    limits.kind === "pool"
+      ? limits.windows.map((window) => ({
+          label: window.label,
+          left: window.remainingPercent,
+          pace: window.pace,
+          session: window.kind === "session",
+        }))
+      : limitsNotice(limits.limits) !== null
+        ? []
+        : limits.limits.windows.map((window) => ({
+            label: window.label,
+            left: remainingPercent(window),
+            pace: paceOf(window, now),
+            session: window.kind === "session",
+          }));
+  const pick =
+    rows.find((row) => row.session) ??
+    rows.reduce<(typeof rows)[number] | null>(
+      (lowest, row) => (lowest === null || row.left < lowest.left ? row : lowest),
+      null,
+    );
+  return pick === null ? null : { label: pick.label, left: pick.left, pace: pick.pace };
+}
+
+export type UsageTone = "error" | "warning" | null;
+
+/** Red when nearly out; amber when low or burning faster than the window allows. */
+export function usageTone(left: number, pace: LimitPace | null): UsageTone {
+  if (left <= 10) return "error";
+  if (left <= 25 || pace === "ahead") return "warning";
+  return null;
 }

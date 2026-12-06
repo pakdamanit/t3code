@@ -1,3 +1,8 @@
+// @effect-diagnostics nodeBuiltinImport:off
+// Effect's readDirectory has no entry types; a stat per entry would make the tree scan slow.
+import type * as NodeFS from "node:fs";
+import * as NodeFSP from "node:fs/promises";
+
 import { safeDecodeURIComponent } from "@t3tools/shared/markdownLinks";
 import { characterEntities } from "character-entities";
 import { characterEntitiesLegacy } from "character-entities-legacy";
@@ -68,6 +73,35 @@ const FAVICON_CANDIDATES = [
 
 // Flutter's default favicon ranks below icons a project declares in its source.
 const FALLBACK_FAVICON_CANDIDATES = ["web/favicon.png"] as const;
+
+// Exact names only, best first: `logos.png` or `favicon.svg.bak` are not icons.
+const TREE_ICON_NAMES = [
+  "favicon.svg",
+  "favicon.png",
+  "favicon.ico",
+  "apple-touch-icon.png",
+  "icon.svg",
+  "icon.png",
+  "logo.svg",
+  "logo.png",
+];
+const TREE_SCAN_MAX_DEPTH = 4;
+const TREE_SCAN_MAX_DIRECTORIES = 400;
+const TREE_SCAN_SKIP_DIRECTORIES = new Set([
+  "node_modules",
+  "vendor",
+  "dist",
+  "build",
+  "out",
+  "target",
+  "storage",
+  "coverage",
+  "tmp",
+  "cache",
+  "Pods",
+  "DerivedData",
+  "bootstrap",
+]);
 
 const ICON_SOURCE_FILES = [
   "index.html",
@@ -303,11 +337,59 @@ const make = Effect.gen(function* () {
             }),
         ),
       );
-      if (Option.isSome(stats) && stats.value.type === "File") {
+      // Laravel and others ship an empty `public/favicon.ico` placeholder.
+      if (Option.isSome(stats) && stats.value.type === "File" && Number(stats.value.size) > 0) {
         return candidate.value.absolutePath;
       }
     }
     return null;
+  });
+
+  const listDirectory = (absolutePath: string) =>
+    Effect.promise(
+      (): Promise<ReadonlyArray<NodeFS.Dirent>> =>
+        NodeFSP.readdir(absolutePath, { withFileTypes: true }).catch(() => []),
+    );
+
+  // Last resort for icons nested in a sub-app (`cms/public/favicon.svg`, `web/frontend/public/icon.svg`).
+  const findIconInTree = Effect.fn("ProjectFaviconResolver.findIconInTree")(function* (
+    projectCwd: string,
+  ): Effect.fn.Return<string | null, ProjectFaviconResolutionError> {
+    const found: Array<{
+      readonly relativePath: string;
+      readonly rank: number;
+      readonly depth: number;
+    }> = [];
+    let level: ReadonlyArray<string> = [""];
+    let visited = 0;
+    for (let depth = 0; depth <= TREE_SCAN_MAX_DEPTH && level.length > 0; depth++) {
+      const next: Array<string> = [];
+      for (const relativeDir of level) {
+        if (visited++ >= TREE_SCAN_MAX_DIRECTORIES) break;
+        const entries = yield* listDirectory(path.join(projectCwd, relativeDir));
+        for (const entry of entries) {
+          const relativePath = relativeDir === "" ? entry.name : `${relativeDir}/${entry.name}`;
+          if (entry.isDirectory()) {
+            if (
+              !entry.name.startsWith(".") &&
+              !TREE_SCAN_SKIP_DIRECTORIES.has(entry.name.split("-", 1)[0]!)
+            ) {
+              next.push(relativePath);
+            }
+          } else if (entry.isFile()) {
+            const rank = TREE_ICON_NAMES.indexOf(entry.name.toLowerCase());
+            if (rank !== -1) found.push({ relativePath, rank, depth });
+          }
+        }
+      }
+      level = next;
+    }
+    found.sort((a, b) => a.rank - b.rank || a.depth - b.depth);
+    return yield* findExistingFile(
+      projectCwd,
+      found.map((entry) => entry.relativePath),
+      "workspace",
+    );
   });
 
   const findIconFromSource = Effect.fn("ProjectFaviconResolver.findIconFromSource")(function* (
@@ -435,7 +517,12 @@ const make = Effect.gen(function* () {
       return sourceDeclared;
     }
 
-    return yield* findExistingFile(projectCwd, FALLBACK_FAVICON_CANDIDATES, "workspace");
+    const fallback = yield* findExistingFile(projectCwd, FALLBACK_FAVICON_CANDIDATES, "workspace");
+    if (fallback) {
+      return fallback;
+    }
+
+    return yield* findIconInTree(projectCwd);
   });
 
   const faviconCache = yield* Cache.makeWith<string, string | null, ProjectFaviconResolutionError>(

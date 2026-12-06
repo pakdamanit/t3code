@@ -79,6 +79,10 @@ Yes—on-device speech on iOS, Android, and macOS 26+ desktop, or via a paired e
 
 Yes, all three (desktop app and CLI). Note: there is no standalone `t3` binary for Intel Macs (use the desktop app there), and Windows users can also run agents inside WSL. See [Install](./install.md).
 
+## Agents work in my terminal but fail in the app behind a proxy or VPN
+
+An app opened from the Dock or Start menu does not see the proxy set in your shell profile. T3 Code copies `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY` from your login shell, and on macOS falls back to the system proxy. To set one by hand, open **Settings → Providers → Network**, choose **Custom**, and restart T3 Code.
+
 ## Why is my provider not showing up?
 
 Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Binary path** in **Settings → Providers** if needed.

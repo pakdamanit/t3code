@@ -31,6 +31,10 @@ import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { useFileContextMenu } from "~/fileContextMenu";
+import { shellEnvironment } from "~/state/shell";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { readLocalApi } from "~/localApi";
 import { useProjects } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
@@ -63,6 +67,7 @@ interface ChatHeaderProps {
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
   onNewThreadInProject: () => void;
+  onOpenTerminal?: (() => void) | undefined;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
 }
@@ -88,6 +93,7 @@ export const ChatHeader = memo(function ChatHeader({
   onOpenThread,
   rightPanelOpen,
   onNewThreadInProject,
+  onOpenTerminal,
   onOpenProjectSettings,
   onFindInThread,
 }: ChatHeaderProps) {
@@ -256,6 +262,53 @@ export const ChatHeader = memo(function ChatHeader({
     }
     openMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   };
+  // Its capability check knows whether this viewer can open folders on the server host.
+  const folderMenu = useFileContextMenu(activeThreadEnvironmentId);
+  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
+  const { copyToClipboard: copyProjectPath } = useCopyToClipboard<void>({
+    onCopy: () => toastManager.add({ type: "success", title: gt`Path copied` }),
+    onError: (error) =>
+      toastManager.add({
+        type: "error",
+        title: gt`Failed to copy path`,
+        description: error.message,
+      }),
+  });
+  const handleProjectContextMenu = (event: ReactMouseEvent) => {
+    const api = readLocalApi();
+    if (!api || !activeProject || activeProject.isScratch) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const root = activeProject.workspaceRoot;
+    type Action = "new-thread" | "open-terminal" | "copy-path" | "open-folder";
+    const items: Array<{ id: Action; label: string; icon?: string }> = [
+      { id: "new-thread", label: gt`New thread`, icon: "message-square-plus" },
+      ...(onOpenTerminal ? [{ id: "open-terminal" as const, label: gt`Open terminal` }] : []),
+      { id: "copy-path", label: gt`Copy path`, icon: "copy" },
+      ...(folderMenu.capabilities.canOpenDefault
+        ? [{ id: "open-folder" as const, label: gt`Open folder`, icon: "folder" }]
+        : []),
+    ];
+    void api.contextMenu
+      .show(items, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event))
+      .then((action) => {
+        if (action === "new-thread") onNewThreadInProject();
+        else if (action === "open-terminal") onOpenTerminal?.();
+        else if (action === "copy-path") copyProjectPath(root, undefined);
+        else if (action === "open-folder")
+          void openInEditor({
+            environmentId: activeThreadEnvironmentId,
+            input: { cwd: root, editor: "file-manager" },
+          }).then((result) => {
+            if (result._tag !== "Failure") return;
+            toastManager.add({
+              type: "error",
+              title: gt`Could not open folder`,
+              description: root,
+            });
+          });
+      });
+  };
   const handleRenameKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
@@ -291,6 +344,7 @@ export const ChatHeader = memo(function ChatHeader({
                     type="button"
                     aria-label={gt`New thread in ${{ project: activeProjectName }}`}
                     onClick={onNewThreadInProject}
+                    onContextMenu={handleProjectContextMenu}
                     className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   />
                 }

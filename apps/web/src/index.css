@@ -2277,6 +2277,26 @@ code {
 
 .chat-markdown strong {
   font-weight: 700;
+  color: var(--contrast-foreground);
+}
+
+/* Accents let code, key words and headings stand out from the prose. */
+.chat-markdown {
+  --chat-code-accent: oklch(0.53 0.15 40);
+  --chat-heading-accent: color-mix(in oklab, var(--contrast-foreground) 65%, var(--primary));
+}
+
+.dark .chat-markdown {
+  --chat-code-accent: oklch(0.8 0.11 50);
+}
+
+.chat-markdown:not(.user-message-markdown) :not(pre) > code {
+  color: var(--chat-code-accent);
+  background: color-mix(in srgb, var(--chat-code-accent) 12%, transparent);
+}
+
+.chat-markdown:not(.user-message-markdown) :is(h1, h2, h3, h4) {
+  color: var(--chat-heading-accent);
 }
 
 .chat-markdown pre {

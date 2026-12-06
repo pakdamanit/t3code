@@ -97,7 +97,11 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  /** Present only when the thread's provider can compact on request. */
+  compact?: { readonly disabled: boolean; readonly onCompact: () => void } | undefined;
   taskList: TaskListPlan | null;
+  /** "usage" swaps the card's rows for the usage limits and context window. */
+  view?: "details" | "usage";
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -163,7 +167,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
-      contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
+      contentKey={`${props.view ?? "details"}:${order.join()}:${THREAD_DETAILS_ITEMS.filter(
+        (item) => visible[item.id],
+      )
         .map((item) => item.id)
         .join()}`}
       onContextMenu={(event) => {
@@ -186,6 +192,24 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       }}
     >
       {(density) => {
+        if (props.view === "usage") {
+          return (
+            <div className="flex flex-col py-1">
+              <ThreadDetailsUsage
+                {...props.usage}
+                environmentId={props.environmentId}
+                showHeading
+              />
+              {props.usage.contextWindow ? (
+                <ThreadDetailsContext
+                  usage={props.usage.contextWindow}
+                  showHeading
+                  compact={props.compact}
+                />
+              ) : null}
+            </div>
+          );
+        }
         // Section flags follow the rows that will render, so no empty section steals the divider rule.
         const show = {
           environment: density === "full" && visible.environment,

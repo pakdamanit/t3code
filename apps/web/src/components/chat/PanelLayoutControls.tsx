@@ -37,6 +37,8 @@ export interface PanelLayoutControlsProps {
   rightPanelUnavailableLabel?: string;
   onToggleTerminal: () => void;
   onToggleThreadPanel: () => void;
+  /** Popover mode only, where the trigger itself opens the card. */
+  onThreadPanelTriggerClick?: () => void;
   onToggleRightPanel: () => void;
 }
 
@@ -57,6 +59,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   rightPanelUnavailableLabel,
   onToggleTerminal,
   onToggleThreadPanel,
+  onThreadPanelTriggerClick,
   onToggleRightPanel,
 }: PanelLayoutControlsProps) {
   const gt = useGT();
@@ -66,6 +69,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       className="relative shrink-0 [-webkit-app-region:no-drag]"
       pressed={threadPanelOpen}
       onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
+      onClick={threadPanelPresentation === "popover" ? onThreadPanelTriggerClick : undefined}
       aria-label={gt`Toggle thread details panel`}
       variant="ghost"
       size="sm"
